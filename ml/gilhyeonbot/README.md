@@ -7,6 +7,7 @@ chess.com `kaion1018` 기보로 길현봇을 학습하는 로컬 파이프라인
 
 ```bash
 py -3.11 -m venv .venv
+./.venv/Scripts/python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 ./.venv/Scripts/python -m pip install -r requirements.txt
 ```
 
@@ -31,6 +32,22 @@ Windows 콘솔에서 한글 출력이 깨지면 `PYTHONIOENCODING=utf-8`을 붙�
 - 분할: 게임 단위·종료 시각순 70/15/15 (train/val/test).
 - 상대 아이디는 저장하지 않는다.
 
+## C2 기준선 평가
+
+```bash
+./.venv/Scripts/python eval_baselines.py   # data/c2_results.json (CPU 약 40분, 대부분 Maia-3 23M)
+```
+
+`common.py`(데이터 로드·Maia-3 입력·지표)는 C3 이후에도 쓴다. 이 폴더의 스크립트는 `python -I`로 실행하지 않는다(같은 폴더의 `common`을 못 찾는다).
+Maia-2 가중치는 `maia2_models/`(280MB), Maia-3은 Hugging Face 캐시에 받는다. 둘 다 커밋하지 않는다.
+
+## C3 미세조정
+
+```bash
+./.venv/Scripts/python finetune.py --quick   # 동작 확인(설정 1개, 1에폭)
+./.venv/Scripts/python finetune.py           # 설정 탐색 → 시드 3개 → data/c3/maia3-5m-gilhyeon.pt (CPU 약 50분)
+```
+
 ## 라이선스
 
-이 폴더와 이후의 봇 코드·미세조정 가중치는 AGPL-3.0으로 공개한다(Maia-3 기반, `plan.md` §16.6). LICENSE 파일은 C3에서 미세조정 가중치가 생길 때 추가한다.
+이 폴더와 이후의 봇 코드·가중치는 AGPL-3.0([`LICENSE`](./LICENSE))이다(Maia-3 기반, `plan.md` §16.6).

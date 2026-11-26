@@ -1,2 +1,5 @@
-# C1 (fetch/parse). Model deps are added in C2.
+# Install CPU torch first: pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 chess==1.10.0
+torch==2.8.0
+maia2==0.11.0
+maia3 @ git+https://github.com/CSSLab/maia3.git@1e13597c42d4858b7cfd7cfdae01e297263364b2
