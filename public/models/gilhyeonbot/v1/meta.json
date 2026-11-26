@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "model": "maia3-5m fine-tuned on chess.com kaion1018 (plan.md \u00a716.9)",
+  "license": "AGPL-3.0",
+  "elo": 900,
+  "history": 8,
+  "tokenDim": 97,
+  "numMoves": 4352,
+  "quantization": "int8",
+  "sha256": {
+    "model.onnx": "730b4741d8aa878d907a7f77d15ebc296b4ce201d72eb7a0dbd8708087bb2026",
+    "book.json": "5e23a210306999f455e6b591509cb944e85dc308bf95b707e81b4e04ef6eb61e"
+  }
+}

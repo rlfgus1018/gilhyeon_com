@@ -30,6 +30,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 길현봇 학습 파이프라인(Python 가상환경·작업 파일) — 사이트 코드가 아님 (plan.md §16)
+    "ml/**",
   ]),
 ]);
 

@@ -48,6 +48,17 @@ Maia-2 가중치는 `maia2_models/`(280MB), Maia-3은 Hugging Face 캐시에 받
 ./.venv/Scripts/python finetune.py           # 설정 탐색 → 시드 3개 → data/c3/maia3-5m-gilhyeon.pt (CPU 약 50분)
 ```
 
+## C4 내보내기
+
+```bash
+./.venv/Scripts/python export.py   # → public/models/gilhyeonbot/v1/{model.onnx,book.json,meta.json}, tests/fixtures/gilhyeonbot/parity.json
+cd ../.. && npm run test:unit      # TS 인코딩(src/lib/gilhyeonbot/encode.ts)·onnxruntime-web 정합성
+```
+
+- `aten::rms_norm`은 opset 17로 내보낼 수 없어 내보내기 직전에 같은 계산의 모듈로 바꾼다(출력 차이 0).
+- int8 동적 양자화는 fp32 대비 test NLL +0.01·top-1 −0.5%p 이내일 때만 채택한다.
+- 모델을 다시 내보내면 `v1`을 올리고(`v2`) 사이트의 경로도 바꾼다(파일은 영구 캐시).
+
 ## 라이선스
 
 이 폴더와 이후의 봇 코드·가중치는 AGPL-3.0([`LICENSE`](./LICENSE))이다(Maia-3 기반, `plan.md` §16.6).

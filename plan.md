@@ -782,3 +782,20 @@ lr 1e-4 이상은 1~2에폭 만에 과적합. KL 정규화는 이 데이터 크�
 **판정**: §16.4의 채택 기준(top-1 유의 향상)은 **미달**. 다만 C5는 argmax가 아니라 확률 분포에서 샘플링하므로, 봇이 "내 수"를 둘 확률은 top-1이 아니라 p(실제 수)·NLL이 좌우한다 → 이 지표는 유의하게 개선. → **사용자 결정(2026-11-26): 미세조정 모델 채택**, C3 채택 기준을 "test NLL 유의 개선(짝지은 부트스트랩 95% CI가 0 미만)"으로 변경.
 
 라이선스: Maia-3 가중치는 원본이든 미세조정본이든 AGPL-3.0 → `ml/gilhyeonbot/LICENSE`(AGPL-3.0 전문) 추가.
+
+### 16.10 C4 결과 (2026-11-26)
+`ml/gilhyeonbot/export.py`, `src/lib/gilhyeonbot/encode.ts`, `tests/unit/gilhyeonbot-parity.test.mjs`.
+
+- **내보내기**: 정책 로짓만 내는 ONNX(opset 17, 입력 `tokens`(B,64,97) float32·`self_elo`/`oppo_elo`(B) int64 → `logits`(B,4352)). `torch.nn.RMSNorm` 16개는 opset 17에서 내보낼 수 없어 같은 계산의 모듈로 바꿨다(출력 차이 0). fp32 ONNX ↔ PyTorch 로짓 최대 차이 2e-5.
+- **양자화(test 625국면)**
+  | | 크기 | top-1 | NLL |
+  |---|---|---|---|
+  | PyTorch / ONNX fp32 | 20.9MB | 51.7% | 1.531 |
+  | ONNX int8 (Python onnxruntime) | 6.7MB | 51.4% | 1.535 |
+  | **ONNX int8 (onnxruntime-web, Node wasm)** | 6.7MB | 51.2% | 1.531 |
+  기준(NLL +0.01·top-1 −0.5%p 이내) 충족 → **int8 채택**. wasm 단일 스레드 국면당 약 34ms.
+- **정합성 (픽스처 50국면: test 무작위 44 + 앙파상·승격·백/흑 캐슬링·짧은 히스토리·시작 국면)**: chess.js 국면 키·합법 수 인덱스·입력 텐서가 Python과 **전부 일치**, 최선 수 50/50 일치. 확률은 fp32끼리 웹↔Python 최대 3e-6, int8끼리 평균 0.003·최대 0.023(네이티브와 wasm의 int8 커널 차이) → 테스트 허용치 평균 <0.01·최대 <0.05.
+- **오프닝 북**: 전체 기보 기준 2회 이상 나온 국면 80개, 6KB. 키는 python-chess `fen()` 앞 4필드이고 chess.js와 같음을 픽스처로 확인.
+- **사이트 파일**: `public/models/gilhyeonbot/v1/{model.onnx 6.7MB, book.json, meta.json(sha256)}`. 생성 파일은 `.prettierignore`, `ml/`은 ESLint 제외. 의존성 `chess.js 1.4.0`·`onnxruntime-web 1.31.1`(정확한 버전 고정).
+- **환경 메모**: 이 PC의 Windows 애플리케이션 제어가 `ml_dtypes` 0.7 DLL을 차단 → 0.5.4로 고정.
+- `npm run check` 통과, 단위 테스트 20/20.
