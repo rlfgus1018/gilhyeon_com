@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// 길현봇 수 선택 정책 (plan.md §16 C5). 값은 ml/gilhyeonbot/tune_policy.py가 만든
+// public/models/gilhyeonbot/v1/policy.json을 쓴다. 라이선스: ml/gilhyeonbot/LICENSE
+
+import type { LegalMove } from "./encode";
+
+export type ThinkBucket = { from: number; to: number | null; n: number; quantiles: number[] };
+
+export type Policy = {
+  version: string;
+  elo: number;
+  /** 모델 로짓 온도. 1이면 모델 확률 그대로. */
+  temperature: number;
+  /** 북에 있는 국면에서 내 실제 빈도를 섞는 비중(0이면 북을 쓰지 않는다). */
+  bookWeight: number;
+  bookMinCount: number;
+  /** 이보다 확률이 낮은 수는 뽑지 않는다(최선 수는 항상 남김). */
+  minProb: number;
+  thinkTime: {
+    buckets: Record<string, ThinkBucket>;
+    scale: number;
+    minSeconds: number;
+    maxSeconds: number;
+  };
+};
+
+/** 국면 키 → { UCI: 내가 둔 횟수 } */
+export type Book = Record<string, Record<string, number>>;
+
+export type Random = () => number;
+
+/**
+ * 샘플링 분포: softmax(logits/T) → 최소 확률 컷·재정규화 → (북 국면이면) (1−w)·모델 + w·북 빈도.
+ * tune_policy.py의 evaluate()와 같은 순서다.
+ */
+export function samplingDistribution(
+  logits: ArrayLike<number>,
+  legal: readonly LegalMove[],
+  policy: Pick<Policy, "temperature" | "minProb" | "bookWeight" | "bookMinCount">,
+  bookEntry?: Record<string, number>,
+): Map<string, number> {
+  if (legal.length === 0) return new Map();
+  const t = policy.temperature;
+  let max = -Infinity;
+  for (const m of legal) max = Math.max(max, logits[m.index] / t);
+  let q = legal.map((m) => Math.exp(logits[m.index] / t - max));
+  let sum = q.reduce((a, b) => a + b, 0);
+  q = q.map((v) => v / sum);
+
+  if (policy.minProb > 0) {
+    const best = q.indexOf(Math.max(...q));
+    q = q.map((v, i) => (v >= policy.minProb || i === best ? v : 0));
+    sum = q.reduce((a, b) => a + b, 0);
+    q = q.map((v) => v / sum);
+  }
+
+  const w = policy.bookWeight;
+  if (w > 0 && bookEntry) {
+    const total = Object.values(bookEntry).reduce((a, b) => a + b, 0);
+    if (total >= policy.bookMinCount) {
+      q = q.map((v, i) => (1 - w) * v + (w * (bookEntry[legal[i].uci] ?? 0)) / total);
+      // 북의 수가 모두 합법이면 합은 1. 혹시 아닌 경우를 대비해 다시 정규화한다.
+      sum = q.reduce((a, b) => a + b, 0);
+      q = q.map((v) => v / sum);
+    }
+  }
+  return new Map(legal.map((m, i) => [m.uci, q[i]]));
+}
+
+/** 누적 확률로 한 수를 뽑는다. `rand`는 [0, 1). */
+export function sampleMove(dist: ReadonlyMap<string, number>, rand: Random = Math.random): string {
+  const u = rand();
+  let acc = 0;
+  let last = "";
+  for (const [uci, p] of dist) {
+    if (p <= 0) continue;
+    acc += p;
+    last = uci;
+    if (u < acc) return uci;
+  }
+  if (!last) throw new Error("둘 수 있는 수가 없습니다");
+  return last; // 부동소수 오차로 acc < 1인 경우
+}
+
+/**
+ * 봇이 "생각하는" 시간(ms). 내 래피드 기보의 같은 수 번호 구간 소요 시간 분위수(5~95%)에서
+ * 하나를 뽑아(선형 보간) scale을 곱하고 [minSeconds, maxSeconds]로 자른다.
+ * `moveNumber`는 봇 자신의 수 번호(1부터).
+ */
+export function thinkDelayMs(
+  moveNumber: number,
+  policy: Pick<Policy, "thinkTime">,
+  rand: Random = Math.random,
+): number {
+  const { buckets, scale, minSeconds, maxSeconds } = policy.thinkTime;
+  const bucket =
+    Object.values(buckets).find(
+      (b) => moveNumber >= b.from && (b.to === null || moveNumber <= b.to),
+    ) ?? Object.values(buckets).at(-1)!;
+  const qs = bucket.quantiles;
+  const pos = rand() * (qs.length - 1);
+  const i = Math.floor(pos);
+  const seconds = qs[i] + (qs[Math.min(i + 1, qs.length - 1)] - qs[i]) * (pos - i);
+  return Math.round(Math.min(maxSeconds, Math.max(minSeconds, seconds * scale)) * 1000);
+}
+
+/** 재현 가능한 난수(테스트·디버그용). mulberry32 */
+export function seededRandom(seed: number): Random {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

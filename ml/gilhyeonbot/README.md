@@ -59,6 +59,14 @@ cd ../.. && npm run test:unit      # TS 인코딩(src/lib/gilhyeonbot/encode.ts)
 - int8 동적 양자화는 fp32 대비 test NLL +0.01·top-1 −0.5%p 이내일 때만 채택한다.
 - 모델을 다시 내보내면 `v1`을 올리고(`v2`) 사이트의 경로도 바꾼다(파일은 영구 캐시).
 
+## C5 수 선택 정책
+
+```bash
+./.venv/Scripts/python tune_policy.py   # → public/models/gilhyeonbot/v1/policy.json, data/c5_results.json
+```
+
+온도·북 비중·최소 확률 컷은 사이트와 같은 int8 모델로 val에서 고른다. 사이트 쪽 구현은 `src/lib/gilhyeonbot/policy.ts`, 테스트는 `tests/unit/gilhyeonbot-policy.test.mjs`.
+
 ## 라이선스
 
 이 폴더와 이후의 봇 코드·가중치는 AGPL-3.0([`LICENSE`](./LICENSE))이다(Maia-3 기반, `plan.md` §16.6).
