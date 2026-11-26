@@ -45,3 +45,8 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /blob-report/
+
+# gilhyeonbot (ml) — 원본 기보·데이터셋·가상환경은 커밋하지 않는다 (plan.md §16)
+/ml/gilhyeonbot/data/
+/ml/gilhyeonbot/.venv/
+__pycache__/

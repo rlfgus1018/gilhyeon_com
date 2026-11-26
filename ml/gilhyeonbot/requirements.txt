@@ -1,0 +1,2 @@
+# C1 (fetch/parse). Model deps are added in C2.
+chess==1.10.0

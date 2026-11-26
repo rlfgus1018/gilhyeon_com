@@ -4,3 +4,5 @@ package-lock.json
 AGENTS.md
 plan.md
 claude-code-plan-instructions.md
+ml/gilhyeonbot/data
+ml/gilhyeonbot/.venv
