@@ -148,3 +148,13 @@
   --tone-ink: var(--violet-ink);
   --on-tone: var(--on-fill);
 }
+
+/* 길현봇 체스판 (/chess). 기물 SVG가 흰·검정이라 판 색은 테마와 관계없이 고정한다 (plan.md §16 C6) */
+:root {
+  --chess-light: oklch(0.94 0.035 165);
+  --chess-dark: oklch(0.6 0.09 165);
+  --chess-last: oklch(0.88 0.13 95 / 0.8);
+  --chess-selected: oklch(0.82 0.15 85 / 0.85);
+  --chess-hint: oklch(0.25 0.02 165 / 0.28);
+  --chess-check: oklch(0.6 0.2 25);
+}

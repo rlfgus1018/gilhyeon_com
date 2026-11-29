@@ -15,6 +15,7 @@ export const siteConfig = {
     { href: "/about", label: "소개" },
     { href: "/blog", label: "블로그" },
     { href: "/projects", label: "프로젝트" },
+    { href: "/chess", label: "체스" },
     { href: "/guestbook", label: "방명록" },
   ] as NavItem[],
   /** 푸터 하단 법적 고지 링크 (Google OAuth 앱 게시 요건: 공개 개인정보처리방침·약관) */

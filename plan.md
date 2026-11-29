@@ -812,3 +812,16 @@ lr 1e-4 이상은 1~2에폭 만에 과적합. KL 정규화는 이 데이터 크�
 - **생각 시간**: 래피드 내 수 번호 구간(1~10·11~20·21~40·41+)별 소요 시간 5~95% 분위수 19개에서 하나를 뽑아(선형 보간) ×0.25, 0.4~3초로 자름. 중반(11~20수)이 가장 길고 41수 이후가 가장 짧은 내 패턴을 따른다. scale·상한은 C6에서 체감 보고 조정 가능.
 - **자가 대국 예시(시드 1~3)**: 세 판 모두 1.e4 e5 2.Nf3 Nc6(내 실제 오프닝). 시드 2는 13수 만에 흑 체크메이트(킹 사이드 폰 전진 후 실수) — 400~600대다운 실수 포함.
 - 단위 테스트 8개(규격·온도·컷·북·샘플링·생각 시간·실제 모델 자가 대국 40플라이 합법·시드 재현).
+
+### 16.12 C6 결과 (2026-11-29)
+`/chess` "길현봇과 체스" — `src/app/chess/{page,opengraph-image}.tsx`, `src/components/chess/{chess-game,chess-game-loader}.tsx`, `src/lib/gilhyeonbot/engine.ts`, `tests/e2e/chess.spec.ts`.
+
+- **구성**: 서버 페이지(머리말·설명·AGPL 소스 링크) + 클라이언트 `ChessGameLoader`가 `next/dynamic(ssr:false)`로 판을 불러온다(Next 16: `ssr:false`는 클라이언트 컴포넌트에서만). 엔진은 `loadEngine()` 안에서 `onnxruntime-web/wasm`(CPU 전용 빌드)을 동적 import → 모델(6.7MB) 진행률 표시 → 세션 생성. 북 비중 0이라 `book.json`은 받지 않는다.
+- **wasm 배포**: 처음엔 `public/ort/<버전>/`로 복사하는 스크립트를 만들었으나, Turbopack이 이미 wasm을 `/_next/static/media/<해시>.wasm`(영구 캐시)로 내보내고 그대로 동작함을 `next start`로 확인 → 복사 스크립트 제거. 모델은 `/models/gilhyeonbot/v1/*`에 `immutable` 캐시 헤더.
+- **대국**: 색 선택(백/흑/무작위), 클릭·끌어다 놓기, 승격 기물 선택 창, 마지막 수·선택·둘 수 있는 칸·체크 표시, 기권, 다시 두기, 기보·PGN 복사. 종료 판정은 chess.js(체크메이트·스테일메이트·3회 반복·기물 부족·50수). 봇 생각 시간은 `thinkDelayMs − 추론 시간`.
+- **React 19 Strict Mode 대응**: 봇 요청을 `게임 번호:국면 수` 키로 한 번만 보낸다. 화면 값은 ref가 아니라 `new Chess(fen)`·상태에서 계산(react-hooks 린트 규칙).
+- **드래그 버그 수정**: 판 아래쪽 칸을 화면 가장자리에서 끌면 라이브러리 자동 스크롤로 페이지가 밀려 수가 안 들어감 → `allowAutoScroll: false`.
+- **디자인**: 프로젝트 계열이라 액센트 mint, 판 색은 기물 SVG가 흑백이라 테마와 무관하게 고정(`--chess-*` 토큰). 1440·390px, 라이트·다크에서 가로 넘침 0.
+- **내비·SEO**: 헤더 "체스"(프로젝트 다음), sitemap `/chess`, 전용 OG 카드(mint).
+- **의존성**: `react-chessboard 5.12.4`(MIT, 기물 그림 포함).
+- **검증**: `npm run check` 통과, 단위 28/28, e2e(`next start`) chess 3 + seo 6 두 번 연속 통과. 승격 선택 창은 e2e로 재현하지 못해 코드 검토만 함.
