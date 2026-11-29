@@ -825,3 +825,4 @@ lr 1e-4 이상은 1~2에폭 만에 과적합. KL 정규화는 이 데이터 크�
 - **내비·SEO**: 헤더 "체스"(프로젝트 다음), sitemap `/chess`, 전용 OG 카드(mint).
 - **의존성**: `react-chessboard 5.12.4`(MIT, 기물 그림 포함).
 - **검증**: `npm run check` 통과, 단위 28/28, e2e(`next start`) chess 3 + seo 6 두 번 연속 통과. 승격 선택 창은 e2e로 재현하지 못해 코드 검토만 함.
+- **운영 확인(2026-11-30)**: push 후 약 1분 만에 배포. `E2E_BASE_URL=https://gilhyeon.com`으로 chess e2e 3건 통과, 모델 `immutable` 캐시 헤더·`/chess/opengraph-image`(PNG)·sitemap `/chess` 확인. **길현봇 C0~C6 완료.**
