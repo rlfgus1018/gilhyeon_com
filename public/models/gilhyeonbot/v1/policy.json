@@ -120,17 +120,21 @@
     {
       "id": 1,
       "name": "평소의 길현",
-      "elo": 900
+      "elo": 900,
+      "avoidQueenHang": true
     },
     {
       "id": 2,
       "name": "각성한 길현",
-      "elo": 1500
+      "elo": 1500,
+      "avoidQueenHang": true
     },
     {
       "id": 3,
       "name": "죽음을 각오한 길현",
-      "elo": 2200
+      "elo": 2200,
+      "temperature": 0.25,
+      "avoidQueenHang": true
     }
   ],
   "defaultLevel": 2

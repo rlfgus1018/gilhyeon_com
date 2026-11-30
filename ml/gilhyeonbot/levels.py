@@ -25,10 +25,12 @@ from finetune import build
 from tune_policy import legal_probs
 
 # 단계 정의 (plan.md §17.2). 3단계: 1900 vs 2200 측정 후 2200 확정(vs1500 0.63→0.79, 내 수 확률 38.1→37.5%).
+# §17.7: 모든 단계에 퀸 헌납 수 제외(내 실제 수는 1.6%만 해당, 나다움 손실 없음). 3단계는 샘플링 때문에
+# Elo 2200 입력으로도 Stockfish 척도 ~1650에 그쳐 온도 0.25로 낮춤(~1950, eval_vs_stockfish.py).
 LEVELS = [
-    {"id": 1, "name": "평소의 길현", "elo": 900},
-    {"id": 2, "name": "각성한 길현", "elo": 1500},
-    {"id": 3, "name": "죽음을 각오한 길현", "elo": 2200},
+    {"id": 1, "name": "평소의 길현", "elo": 900, "avoidQueenHang": True},
+    {"id": 2, "name": "각성한 길현", "elo": 1500, "avoidQueenHang": True},
+    {"id": 3, "name": "죽음을 각오한 길현", "elo": 2200, "temperature": 0.25, "avoidQueenHang": True},
 ]
 CANDIDATE_ELOS = [900, 1200, 1500, 1900, 2200]
 SIM_ELOS = [2200]  # 900~1900은 17.1에서 측정함

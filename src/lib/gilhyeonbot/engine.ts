@@ -4,7 +4,15 @@
 // 라이선스: ml/gilhyeonbot/LICENSE
 
 import { HISTORY, TOKEN_DIM, encodeHistory, indexLegalMoves, positionKey } from "./encode";
-import { type Book, type Policy, type Random, sampleMove, samplingDistribution } from "./policy";
+import {
+  type Book,
+  type Level,
+  type Policy,
+  type Random,
+  sampleMove,
+  samplingDistribution,
+} from "./policy";
+import { queenHangingMoves } from "./safety";
 
 export const MODEL_BASE = "/models/gilhyeonbot/v1";
 
@@ -18,12 +26,12 @@ export type Engine = {
   policy: Policy;
   /**
    * `fens`: 시작 국면부터 현재 국면까지. `legal`: 현재 국면의 합법 수(UCI).
-   * `elo`: 난이도 단계의 Elo 입력(없으면 policy.elo = 진짜 나).
+   * `level`: 난이도 단계(Elo·온도·퀸 헌납 제외). 없으면 policy 기본값(진짜 나).
    */
   chooseMove(
     fens: readonly string[],
     legal: readonly string[],
-    options?: { elo?: number; rand?: Random },
+    options?: { level?: Level | null; rand?: Random },
   ): Promise<BotMove>;
   dispose(): Promise<void>;
 };
@@ -91,7 +99,8 @@ export async function loadEngine(
 
   return {
     policy,
-    async chooseMove(fens, legal, { elo = policy.elo, rand } = {}) {
+    async chooseMove(fens, legal, { level, rand } = {}) {
+      const elo = level?.elo ?? policy.elo;
       const current = fens[fens.length - 1];
       const turn = current.split(" ")[1] === "b" ? "b" : "w";
       const indexed = indexLegalMoves(legal, turn);
@@ -101,7 +110,14 @@ export async function loadEngine(
       const eloTensor = new ort.Tensor("int64", BigInt64Array.from([BigInt(Math.round(elo))]), [1]);
       const out = await session.run({ tokens, self_elo: eloTensor, oppo_elo: eloTensor });
       const logits = out.logits.data as Float32Array;
-      const dist = samplingDistribution(logits, indexed, policy, book[positionKey(current)]);
+      const avoid = level?.avoidQueenHang ? queenHangingMoves(current, legal) : undefined;
+      const dist = samplingDistribution(
+        logits,
+        indexed,
+        { ...policy, temperature: level?.temperature ?? policy.temperature },
+        book[positionKey(current)],
+        avoid,
+      );
       const uci = sampleMove(dist, rand);
       return { uci, probability: dist.get(uci) ?? 0, inferenceMs: performance.now() - t0 };
     },

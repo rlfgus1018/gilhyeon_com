@@ -6,8 +6,17 @@ import type { LegalMove } from "./encode";
 
 export type ThinkBucket = { from: number; to: number | null; n: number; quantiles: number[] };
 
-/** 난이도 단계 (plan.md §17 C7): 같은 모델에 넣는 Elo만 다르다. */
-export type Level = { id: number; name: string; elo: number };
+/**
+ * 난이도 단계 (plan.md §17 C7·17.7): 같은 모델에 넣는 Elo, 그리고 선택적으로 온도 덮어쓰기(0이면 최선 수만)와
+ * 퀸 헌납 수 제외.
+ */
+export type Level = {
+  id: number;
+  name: string;
+  elo: number;
+  temperature?: number;
+  avoidQueenHang?: boolean;
+};
 
 export type Policy = {
   version: string;
@@ -35,18 +44,37 @@ export type Book = Record<string, Record<string, number>>;
 
 export type Random = () => number;
 
+/** 최선 수 하나에 확률 1 (제외할 수가 있으면 그 밖에서 고른다). */
+function oneHot(
+  logits: ArrayLike<number>,
+  legal: readonly LegalMove[],
+  avoid?: ReadonlySet<string>,
+): Map<string, number> {
+  const allowed = avoid && legal.some((m) => !avoid.has(m.uci)) ? avoid : undefined;
+  let best = -1;
+  for (let i = 0; i < legal.length; i++) {
+    if (allowed?.has(legal[i].uci)) continue;
+    if (best < 0 || logits[legal[i].index] > logits[legal[best].index]) best = i;
+  }
+  return new Map(legal.map((m, i) => [m.uci, i === best ? 1 : 0]));
+}
+
 /**
- * 샘플링 분포: softmax(logits/T) → 최소 확률 컷·재정규화 → (북 국면이면) (1−w)·모델 + w·북 빈도.
- * tune_policy.py의 evaluate()와 같은 순서다.
+ * 샘플링 분포: softmax(logits/T) → 최소 확률 컷·재정규화 → (북 국면이면) (1−w)·모델 + w·북 빈도
+ * → (avoid가 있으면) 그 수들을 빼고 재정규화. 남는 수가 없으면 avoid 밖의 최선 수.
+ * T ≤ 0이면 최선 수만 둔다. ml/gilhyeonbot/eval_vs_stockfish.py의 Bot.choose()와 같은 순서다.
+ * avoid가 합법 수 전부면 무시한다(어차피 피할 수 없다).
  */
 export function samplingDistribution(
   logits: ArrayLike<number>,
   legal: readonly LegalMove[],
   policy: Pick<Policy, "temperature" | "minProb" | "bookWeight" | "bookMinCount">,
   bookEntry?: Record<string, number>,
+  avoid?: ReadonlySet<string>,
 ): Map<string, number> {
   if (legal.length === 0) return new Map();
   const t = policy.temperature;
+  if (t <= 0) return oneHot(logits, legal, avoid);
   let max = -Infinity;
   for (const m of legal) max = Math.max(max, logits[m.index] / t);
   let q = legal.map((m) => Math.exp(logits[m.index] / t - max));
@@ -69,6 +97,13 @@ export function samplingDistribution(
       sum = q.reduce((a, b) => a + b, 0);
       q = q.map((v) => v / sum);
     }
+  }
+
+  if (avoid?.size && legal.some((m) => !avoid.has(m.uci))) {
+    q = q.map((v, i) => (avoid.has(legal[i].uci) ? 0 : v));
+    sum = q.reduce((a, b) => a + b, 0);
+    if (sum <= 0) return oneHot(logits, legal, avoid);
+    q = q.map((v) => v / sum);
   }
   return new Map(legal.map((m, i) => [m.uci, q[i]]));
 }

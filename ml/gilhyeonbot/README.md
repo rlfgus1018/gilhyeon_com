@@ -74,7 +74,14 @@ cd ../.. && npm run test:unit      # TS 인코딩(src/lib/gilhyeonbot/encode.ts)
 ./.venv/Scripts/python levels.py --write        # 단계별 나다움·강함 측정, policy.json levels, tests/fixtures/gilhyeonbot/levels.json
 ```
 
-난이도는 같은 모델에 넣는 Elo만 바꾼다(필터 없음). `tune_policy.py`를 다시 돌리면 policy.json의 levels가 사라지므로 그 뒤에 `levels.py --write`를 다시 돌린다.
+난이도는 같은 모델에 넣는 Elo를 바꾸고, 모든 단계에서 퀸 헌납 수를 뺀다(§17.7). 3단계는 온도 0.25.
+
+```bash
+./.venv/Scripts/python eval_vs_stockfish.py --grid --games 30   # Stockfish(UCI_Elo 제한) 상대 실력 측정 → data/sf_results.json
+./.venv/Scripts/python safety_fixture.py                         # 퀸 헌납 판정 Python↔TS 정합성 픽스처
+```
+
+Stockfish는 측정용으로만 `data/stockfish/`에 둔다(공식 GitHub 릴리스, GPL, 배포하지 않음). `tune_policy.py`를 다시 돌리면 policy.json의 levels가 사라지므로 그 뒤에 `levels.py --write`를 다시 돌린다.
 
 ## 라이선스
 

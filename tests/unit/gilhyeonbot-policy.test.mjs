@@ -204,6 +204,10 @@ test("난이도: policy.json 단계·기본값, 잘못 저장된 값은 기본 �
   assert.equal(resolveLevel(policy, null).id, policy.defaultLevel);
   assert.equal(resolveLevel(policy, 99).id, policy.defaultLevel);
   assert.equal(resolveLevel(policy, 3).id, 3);
+  // §17.7: 모든 단계 퀸 헌납 제외, 3단계는 낮은 온도(샘플링 실수 줄이기)
+  assert.ok(levels.every((l) => l.avoidQueenHang === true));
+  assert.equal(levels[2].temperature, 0.25);
+  assert.equal(levels[0].temperature, undefined, "1단계 온도는 C5에서 정한 기본값(나다움)");
   // levels가 없는 예전 policy도 동작
   assert.deepEqual(levelsOf({ elo: 900 }), [{ id: 1, name: "평소의 길현", elo: 900 }]);
   assert.equal(resolveLevel({ elo: 900 }, 2).elo, 900);

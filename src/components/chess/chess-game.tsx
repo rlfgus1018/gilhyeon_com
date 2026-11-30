@@ -241,7 +241,7 @@ export function ChessGame() {
       const move = await engine.chooseMove(
         fensRef.current,
         game.moves({ verbose: true }).map(uciOf),
-        { elo: levelRef.current?.elo },
+        { level: levelRef.current },
       );
       const moveNumber = Math.ceil(fensRef.current.length / 2);
       await sleep(Math.max(0, thinkDelayMs(moveNumber, engine.policy) - move.inferenceMs));
