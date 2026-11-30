@@ -16,6 +16,12 @@ const opts = {
 };
 export const anonClient = () => createClient(URL, ANON, opts);
 export const adminClient = () => createClient(URL, SECRET, opts);
+/** 사용자 JWT로 PostgREST를 직접 부르는 클라이언트(브라우저 밖에서 권한 경계 확인용) */
+export const userClient = (accessToken: string) =>
+  createClient(URL, ANON, {
+    ...opts,
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  });
 
 /** @supabase/ssr 쿠키 인코딩: "base64-" + base64url(JSON(session)), 3180자 초과 시 name.0, name.1 … 조각 */
 export function sessionToCookies(session: Session, domain: string) {
@@ -43,6 +49,7 @@ export type TestAdmin = {
   id: string;
   email: string;
   cookies: ReturnType<typeof sessionToCookies>;
+  accessToken: string;
   cleanup: () => Promise<void>;
 };
 
@@ -86,6 +93,7 @@ export async function createTestUser(
     id,
     email,
     cookies: sessionToCookies(signIn.data.session, domain),
+    accessToken: signIn.data.session.access_token,
     cleanup: async () => {
       const db = postgres(DB_URL, { max: 1, prepare: false, onnotice: () => {} });
       try {

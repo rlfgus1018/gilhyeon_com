@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { adminClient, createTestUser, e2eConfigured, userClient } from "./helpers/admin-session";
 
 /**
  * 길현봇과 체스 (plan.md §16 C6, §17 C7): 모델 로드 → 대국 시작 → 사람 수 → 봇 응수, 흑 선택 시 봇 선수,
@@ -90,9 +91,9 @@ test("난이도: 기본은 각성한 길현, 고른 단계는 새로고침해도
   await expect(status(page)).toHaveText("내 차례예요.", { timeout: 15_000 });
 });
 
-test("정적 자산: 모델은 영구 캐시, 대국 기록 요청 없음", async ({ page }) => {
+test("정적 자산: 모델은 영구 캐시, 비로그인은 기록 저장 요청 없음", async ({ page }) => {
   const requests: string[] = [];
-  page.on("request", (r) => requests.push(new URL(r.url()).pathname));
+  page.on("request", (r) => requests.push(`${r.method()} ${new URL(r.url()).pathname}`));
   await waitReady(page);
   const model = await page.request.get("/models/gilhyeonbot/v1/model.onnx");
   expect(model.ok()).toBe(true);
@@ -102,6 +103,136 @@ test("정적 자산: 모델은 영구 캐시, 대국 기록 요청 없음", asyn
   expect(policy.headers()["cache-control"]).toContain("must-revalidate");
   expect((await policy.json()).levels).toHaveLength(3);
   // 북 비중 0이면 book.json을 받지 않는다
-  expect(requests).not.toContain("/models/gilhyeonbot/v1/book.json");
-  expect(requests.filter((p) => p.startsWith("/api/"))).toEqual([]);
+  expect(requests).not.toContain("GET /models/gilhyeonbot/v1/book.json");
+
+  // 비로그인: 로그인 안내만, 기권해도 저장 요청(POST) 없음
+  await expect(page.getByTestId("chess-account")).toContainText("로그인하면 전적이 남아요.");
+  await page.getByRole("button", { name: "대국 시작" }).click();
+  await expect(page.getByTestId("chess-account")).toHaveCount(0); // 대국 중에는 숨김
+  await square(page, "e2").click();
+  await square(page, "e4").click();
+  await expect(status(page)).toHaveText("내 차례예요.", { timeout: 15_000 });
+  await page.getByRole("button", { name: "기권" }).click();
+  await expect(page.getByTestId("chess-save")).toHaveCount(0);
+  expect(requests.filter((r) => r.startsWith("POST /api/"))).toEqual([]);
+  expect(requests).toContain("GET /api/chess/games");
+});
+
+test.describe("로그인: 끝난 대국을 전적에 저장 (plan.md §17 C8)", () => {
+  test.skip(!e2eConfigured, "Supabase 환경변수(.env.local)가 필요해요");
+
+  test("기권한 대국이 서버 판정으로 저장되고, 가짜 결과는 거부된다", async ({
+    browser,
+    baseURL,
+  }) => {
+    const user = await createTestUser(baseURL!, { admin: false });
+    const ctx = await browser.newContext({ baseURL, locale: "ko-KR" });
+    try {
+      await ctx.addCookies(user.cookies);
+      const page = await ctx.newPage();
+      await waitReady(page);
+      await expect(page.getByTestId("chess-account")).toContainText("E2E 방문자");
+      await page.getByRole("button", { name: "평소의 길현", exact: true }).click();
+      await page.getByRole("button", { name: "대국 시작" }).click();
+      await square(page, "e2").click();
+      await square(page, "e4").click();
+      await expect(status(page)).toHaveText("내 차례예요.", { timeout: 15_000 });
+      await page.getByRole("button", { name: "기권" }).click();
+      await expect(page.getByTestId("chess-save")).toHaveText("전적에 저장했어요.");
+
+      const { data: rows } = await adminClient()
+        .from("chess_games")
+        .select("level, player_color, result, termination, plies, moves, model_version")
+        .eq("user_id", user.id);
+      expect(rows).toHaveLength(1);
+      expect(rows![0]).toMatchObject({
+        level: 1,
+        player_color: "w",
+        result: "loss",
+        termination: "resign",
+        plies: 2,
+        model_version: "v1",
+      });
+      expect(rows![0].moves).toMatch(/^e2e4 [a-h][1-8][a-h][1-8]$/);
+
+      // 끝나지 않은 판을 기권 없이 보내거나 불법 수를 보내면 저장되지 않는다
+      const post = (data: object) => page.request.post("/api/chess/games", { data });
+      const bad1 = await post({
+        level: 3,
+        playerColor: "w",
+        moves: ["e2e4", "e7e5"],
+        resigned: false,
+        modelVersion: "v1",
+      });
+      expect(bad1.status()).toBe(422);
+      const bad2 = await post({
+        level: 3,
+        playerColor: "w",
+        moves: ["e2e4", "e2e4"],
+        resigned: true,
+        modelVersion: "v1",
+      });
+      expect(bad2.status()).toBe(422);
+      // 10초 안의 두 번째 저장은 작성 제한
+      const tooSoon = await page.request.post("/api/chess/games", {
+        data: {
+          level: 3,
+          playerColor: "w",
+          moves: ["e2e4", "e7e5"],
+          resigned: true,
+          modelVersion: "v1",
+        },
+      });
+      expect(tooSoon.status()).toBe(429);
+
+      // 사용자 토큰으로는 DB에 직접 넣거나 저장 함수를 부를 수 없다(서버 검증 우회 불가)
+      const db = userClient(user.accessToken);
+      const insert = await db.from("chess_games").insert({
+        user_id: user.id,
+        level: 3,
+        player_color: "b",
+        result: "win",
+        termination: "checkmate",
+        moves: "f2f3 e7e5 g2g4 d8h4",
+        plies: 4,
+        model_version: "v1",
+      });
+      expect(insert.error).not.toBeNull();
+      const rpc = await db.rpc("chess_record_game", {
+        p_user: user.id,
+        p_level: 3,
+        p_color: "b",
+        p_result: "win",
+        p_termination: "checkmate",
+        p_moves: "f2f3 e7e5 g2g4 d8h4",
+        p_plies: 4,
+        p_model: "v1",
+      });
+      expect(rpc.error).not.toBeNull();
+      // 본인 기록은 읽을 수 있다
+      const mine = await db.from("chess_games").select("id");
+      expect(mine.data).toHaveLength(1);
+      const { count } = await adminClient()
+        .from("chess_games")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id);
+      expect(count).toBe(1);
+    } finally {
+      await ctx.close();
+      await user.cleanup();
+    }
+  });
+
+  test("비로그인 저장 요청은 401", async ({ request }) => {
+    const res = await request.post("/api/chess/games", {
+      data: {
+        level: 1,
+        playerColor: "b",
+        moves: ["f2f3", "e7e5", "g2g4", "d8h4"],
+        resigned: false,
+        modelVersion: "v1",
+      },
+    });
+    expect(res.status()).toBe(401);
+  });
 });

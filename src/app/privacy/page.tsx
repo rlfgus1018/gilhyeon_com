@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const EFFECTIVE = "2026-10-06";
+const EFFECTIVE = "2026-11-30";
 
 export default function PrivacyPage() {
   return (
@@ -33,9 +33,20 @@ export default function PrivacyPage() {
           </thead>
           <tbody>
             <tr>
-              <td>방명록 로그인(GitHub·Google)</td>
+              <td>방명록·체스 로그인(GitHub·Google)</td>
               <td>공급자 계정의 고유 ID, 이름(표시명), 프로필 사진 주소, 이메일 주소</td>
               <td>로그인 상태 유지, 작성자 표시, 작성 제한·차단 적용</td>
+            </tr>
+            <tr>
+              <td>길현봇 체스 대국 종료(로그인했을 때만)</td>
+              <td>
+                대국 수순, 난이도, 고른 색, 결과와 끝난 이유, 저장 시각, 저장 당시의 이름·프로필
+                사진
+              </td>
+              <td>
+                내 전적 표시, 난이도별 전체 통계(합계만 공개), 로그인한 이용자에게 보이는 난이도별
+                &ldquo;깬 사람&rdquo; 목록, 저장 횟수 제한·차단 적용
+              </td>
             </tr>
             <tr>
               <td>방명록 작성</td>
@@ -53,7 +64,9 @@ export default function PrivacyPage() {
         </table>
         <p>
           이메일 주소는 로그인 서비스가 계정을 구분하는 데만 쓰이며 사이트 어디에도 표시되지
-          않습니다. 이름과 프로필 사진은 방명록 카드에 공개됩니다.
+          않습니다. 이름과 프로필 사진은 방명록 카드에 공개됩니다. 체스에서 어떤 난이도를 이기면
+          이름과 프로필 사진이 그 난이도의 &ldquo;깬 사람&rdquo; 목록에 올라가며, 이 목록은 로그인한
+          이용자에게만 보입니다. 로그인하지 않고 둔 대국은 어디에도 저장하지 않습니다.
         </p>
       </LegalSection>
 
@@ -71,6 +84,10 @@ export default function PrivacyPage() {
             <strong>테마 설정</strong>: 라이트/다크 선택은 브라우저의 로컬 저장소에만 남고 서버로
             보내지 않습니다.
           </li>
+          <li>
+            <strong>체스 난이도</strong>: 마지막에 고른 길현봇 난이도를 브라우저의 로컬 저장소에만
+            기억합니다.
+          </li>
         </ul>
         <p>광고 쿠키나 외부 분석(추적) 도구는 사용하지 않습니다.</p>
       </LegalSection>
@@ -78,8 +95,10 @@ export default function PrivacyPage() {
       <LegalSection title="3. 보관 기간">
         <ul>
           <li>계정 정보와 방명록 글: 작성자가 글을 지우거나 계정 삭제를 요청할 때까지</li>
+          <li>체스 전적: 본인이 지우거나 계정 삭제를 요청할 때까지</li>
           <li>조회수 중복 확인용 해시: 2일</li>
           <li>작성 제한(1분 1개·하루 5개) 확인용 작성 시각 기록: 30일</li>
+          <li>체스 전적 저장 제한(10초 1판·하루 200판) 확인용 저장 시각 기록: 30일</li>
           <li>이용 차단 기록(계정 ID, 사유, 시각): 차단을 해제할 때까지</li>
         </ul>
       </LegalSection>
@@ -88,7 +107,8 @@ export default function PrivacyPage() {
         <p>사이트는 다음 서비스를 이용하며, 각 서비스는 자체 개인정보처리방침을 따릅니다.</p>
         <ul>
           <li>
-            <strong>Supabase</strong>(데이터베이스·인증, 서울 리전): 계정 정보와 방명록 글 보관
+            <strong>Supabase</strong>(데이터베이스·인증, 서울 리전): 계정 정보, 방명록 글, 체스 전적
+            보관
           </li>
           <li>
             <strong>Vercel</strong>(호스팅): 페이지 제공. 서버 접속 로그에 IP 주소가 짧은 기간 남을
@@ -114,7 +134,8 @@ export default function PrivacyPage() {
           <li>
             계정 삭제, 보관된 정보의 열람·정정은{" "}
             <a href={`mailto:${siteConfig.email}`}>{siteConfig.email}</a>로 요청하면 10일 안에
-            처리합니다. 계정을 삭제하면 방명록 글도 함께 삭제됩니다.
+            처리합니다. 계정을 삭제하면 방명록 글과 체스 전적도 함께 삭제됩니다. 체스 전적 삭제나
+            &ldquo;깬 사람&rdquo; 목록에서 이름 숨기기도 같은 이메일로 요청할 수 있습니다.
           </li>
           <li>
             GitHub·Google 계정 설정에서 사이트 연결을 해제하면 이후 로그인이 되지 않습니다. 이미

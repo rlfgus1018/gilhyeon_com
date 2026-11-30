@@ -1,7 +1,7 @@
 "use client";
 
 // SPDX-License-Identifier: AGPL-3.0-only
-// 길현봇과 체스 (plan.md §16 C6, §17 C7 난이도). 라이선스: ml/gilhyeonbot/LICENSE
+// 길현봇과 체스 (plan.md §16 C6, §17 C7 난이도·C8 전적 저장). 라이선스: ml/gilhyeonbot/LICENSE
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type Engine, type LoadProgress, loadEngine } from "@/lib/gilhyeonbot/engine";
 import { type Level, levelsOf, resolveLevel, thinkDelayMs } from "@/lib/gilhyeonbot/policy";
+import { MIN_PLIES } from "@/lib/gilhyeonbot/record";
+import { ChessAccount, type Account } from "./chess-account";
 
 type Color = "w" | "b";
 type ColorChoice = Color | "random";
@@ -19,6 +21,19 @@ type EngineState =
   | { kind: "error"; message: string };
 type Phase = "setup" | "playing" | "over";
 type FromTo = { from: Square; to: Square };
+type SaveState =
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "skipped"; message: string }
+  | { kind: "error"; message: string };
+
+const SAVE_ERRORS: Record<string, string> = {
+  AUTH_REQUIRED:
+    "로그인이 만료돼 전적을 저장하지 못했어요. 다시 로그인하면 다음 대국부터 저장돼요.",
+  USER_BLOCKED: "이 계정은 전적을 저장할 수 없어요.",
+  RATE_LIMIT_MINUTE: "대국을 너무 빨리 저장하고 있어요. 이번 대국은 저장하지 못했어요.",
+  RATE_LIMIT_DAY: "오늘 저장할 수 있는 대국 수를 넘었어요.",
+};
 
 const BOT = "길현봇";
 const START_FEN = new Chess().fen();
@@ -97,6 +112,8 @@ export function ChessGame() {
   const [selected, setSelected] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<FromTo | null>(null);
   const [copied, setCopied] = useState(false);
+  const [account, setAccount] = useState<Account>({ kind: "unknown" });
+  const [save, setSave] = useState<SaveState | null>(null);
 
   const view = useMemo(() => new Chess(fen), [fen]);
   const policy = engineState.kind === "ready" ? engineState.engine.policy : null;
@@ -130,6 +147,66 @@ export function ChessGame() {
     };
   }, []);
 
+  // 로그인 여부(정적 페이지라 브라우저에서 묻는다). 실패하면 그냥 비로그인처럼 둔다.
+  useEffect(() => {
+    const ac = new AbortController();
+    fetch("/api/chess/games", { signal: ac.signal, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { user: { name: string } | null; available?: boolean } | null) => {
+        setAccount(
+          d?.user
+            ? { kind: "user", name: d.user.name }
+            : d?.available === false
+              ? { kind: "unavailable" }
+              : { kind: "anon" },
+        );
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) setAccount({ kind: "anon" });
+      });
+    return () => ac.abort();
+  }, []);
+
+  /** 끝난 대국을 전적에 저장(로그인했을 때만). 결과는 서버가 수 목록을 다시 두어 정한다. */
+  function saveGame(resigned: boolean) {
+    if (account.kind !== "user" || engineState.kind !== "ready" || !levelRef.current) return;
+    const moves = gameRef.current.history({ verbose: true }).map(uciOf);
+    if (moves.length < MIN_PLIES) {
+      setSave({ kind: "skipped", message: "너무 짧은 대국은 전적에 남기지 않아요." });
+      return;
+    }
+    const id = gameIdRef.current;
+    setSave({ kind: "saving" });
+    fetch("/api/chess/games", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        level: levelRef.current.id,
+        playerColor: player,
+        moves,
+        resigned,
+        modelVersion: engineState.engine.policy.version,
+      }),
+    })
+      .then(async (r) => {
+        const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (id !== gameIdRef.current) return;
+        if (r.ok && d.ok) setSave({ kind: "saved" });
+        else {
+          if (d.error === "AUTH_REQUIRED") setAccount({ kind: "anon" });
+          setSave({
+            kind: "error",
+            message:
+              SAVE_ERRORS[d.error ?? ""] ?? "전적을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.",
+          });
+        }
+      })
+      .catch(() => {
+        if (id === gameIdRef.current)
+          setSave({ kind: "error", message: "전적을 저장하지 못했어요. 연결을 확인해 주세요." });
+      });
+  }
+
   function applyMove(from: string, to: string, promo?: string): boolean {
     const game = gameRef.current;
     let san: string;
@@ -146,6 +223,7 @@ export function ChessGame() {
     if (game.isGameOver()) {
       setPhase("over");
       setResult(resultText(game, player));
+      saveGame(false);
     }
     return true;
   }
@@ -198,6 +276,7 @@ export function ChessGame() {
     setPromotion(null);
     setResult(null);
     setCopied(false);
+    setSave(null);
     setPhase("playing");
   };
 
@@ -207,6 +286,7 @@ export function ChessGame() {
     setSelected(null);
     setPhase("over");
     setResult(`기권했어요. ${BOT}이 이겼어요.`);
+    saveGame(true);
   };
 
   /** 사람 수 시도. 승격이면 고르는 창을 띄우고 false(말은 제자리로). */
@@ -373,6 +453,21 @@ export function ChessGame() {
         >
           {status}
         </p>
+        {phase === "over" && save && (
+          <p
+            data-testid="chess-save"
+            className={cn(
+              "text-aux -mt-4",
+              save.kind === "error" ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {save.kind === "saving"
+              ? "전적에 저장하는 중이에요."
+              : save.kind === "saved"
+                ? "전적에 저장했어요."
+                : save.message}
+          </p>
+        )}
 
         <div className="space-y-4">
           {phase !== "playing" && policy && chosenLevel && (
@@ -454,6 +549,8 @@ export function ChessGame() {
             </ol>
           </section>
         )}
+
+        {phase !== "playing" && <ChessAccount account={account} />}
       </div>
     </div>
   );
