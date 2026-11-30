@@ -115,5 +115,23 @@
     "scale": 0.25,
     "minSeconds": 0.4,
     "maxSeconds": 3.0
-  }
+  },
+  "levels": [
+    {
+      "id": 1,
+      "name": "평소의 길현",
+      "elo": 900
+    },
+    {
+      "id": 2,
+      "name": "각성한 길현",
+      "elo": 1500
+    },
+    {
+      "id": 3,
+      "name": "죽음을 각오한 길현",
+      "elo": 2200
+    }
+  ],
+  "defaultLevel": 2
 }

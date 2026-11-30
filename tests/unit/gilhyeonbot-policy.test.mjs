@@ -17,6 +17,8 @@ import {
   samplingDistribution,
   seededRandom,
   thinkDelayMs,
+  levelsOf,
+  resolveLevel,
 } from "../../src/lib/gilhyeonbot/policy.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -183,4 +185,26 @@ test("실제 모델 자가 대국 40플라이: 모든 수가 합법이고 같은
   assert.ok(a.length >= 10);
   assert.deepEqual(await play(7), a);
   await session.release();
+});
+
+test("난이도: policy.json 단계·기본값, 잘못 저장된 값은 기본 단계로", async () => {
+  const policy = JSON.parse(
+    await readFile(path.join(ROOT, "public/models/gilhyeonbot/v1/policy.json"), "utf8"),
+  );
+  const levels = levelsOf(policy);
+  assert.deepEqual(
+    levels.map((l) => l.name),
+    ["평소의 길현", "각성한 길현", "죽음을 각오한 길현"],
+  );
+  assert.equal(levels[0].elo, policy.elo, "1단계는 진짜 나(C3 학습 Elo)");
+  assert.ok(
+    levels.every((l, i) => i === 0 || l.elo > levels[i - 1].elo),
+    "단계가 오를수록 Elo 증가",
+  );
+  assert.equal(resolveLevel(policy, null).id, policy.defaultLevel);
+  assert.equal(resolveLevel(policy, 99).id, policy.defaultLevel);
+  assert.equal(resolveLevel(policy, 3).id, 3);
+  // levels가 없는 예전 policy도 동작
+  assert.deepEqual(levelsOf({ elo: 900 }), [{ id: 1, name: "평소의 길현", elo: 900 }]);
+  assert.equal(resolveLevel({ elo: 900 }, 2).elo, 900);
 });

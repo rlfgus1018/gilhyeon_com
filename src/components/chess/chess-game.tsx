@@ -1,7 +1,7 @@
 "use client";
 
 // SPDX-License-Identifier: AGPL-3.0-only
-// 길현봇과 체스 (plan.md §16 C6). 라이선스: ml/gilhyeonbot/LICENSE
+// 길현봇과 체스 (plan.md §16 C6, §17 C7 난이도). 라이선스: ml/gilhyeonbot/LICENSE
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
@@ -9,7 +9,7 @@ import { Chessboard, type PieceDropHandlerArgs, type SquareHandlerArgs } from "r
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type Engine, type LoadProgress, loadEngine } from "@/lib/gilhyeonbot/engine";
-import { thinkDelayMs } from "@/lib/gilhyeonbot/policy";
+import { type Level, levelsOf, resolveLevel, thinkDelayMs } from "@/lib/gilhyeonbot/policy";
 
 type Color = "w" | "b";
 type ColorChoice = Color | "random";
@@ -33,6 +33,26 @@ const COLOR_OPTIONS = [
   ["b", "흑"],
   ["random", "무작위"],
 ] as const;
+
+const LEVEL_STORAGE_KEY = "gilhyeonbot:level";
+
+/** 마지막으로 고른 난이도(브라우저에만 저장). 저장소를 못 쓰면 null. */
+function readStoredLevel(): number | null {
+  try {
+    const v = Number(window.localStorage.getItem(LEVEL_STORAGE_KEY));
+    return Number.isInteger(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeLevel(id: number) {
+  try {
+    window.localStorage.setItem(LEVEL_STORAGE_KEY, String(id));
+  } catch {
+    // 사생활 보호 모드 등: 기억하지 못해도 대국에는 지장 없다
+  }
+}
 
 function uciOf(m: { from: string; to: string; promotion?: string }) {
   return m.from + m.to + (m.promotion ?? "");
@@ -61,9 +81,13 @@ export function ChessGame() {
   const fensRef = useRef<string[]>([START_FEN]);
   const gameIdRef = useRef(0);
   const botRequestRef = useRef<string | null>(null);
+  const levelRef = useRef<Level | null>(null);
 
   const [engineState, setEngineState] = useState<EngineState>({ kind: "loading", progress: null });
   const [colorChoice, setColorChoice] = useState<ColorChoice>("w");
+  // 이 컴포넌트는 ssr:false로만 그려지므로 첫 렌더에서 localStorage를 읽어도 된다
+  const [levelChoice, setLevelChoice] = useState<number | null>(readStoredLevel);
+  const [gameLevel, setGameLevel] = useState<Level | null>(null);
   const [player, setPlayer] = useState<Color>("w");
   const [phase, setPhase] = useState<Phase>("setup");
   const [result, setResult] = useState<string | null>(null);
@@ -75,6 +99,8 @@ export function ChessGame() {
   const [copied, setCopied] = useState(false);
 
   const view = useMemo(() => new Chess(fen), [fen]);
+  const policy = engineState.kind === "ready" ? engineState.engine.policy : null;
+  const chosenLevel = policy ? resolveLevel(policy, levelChoice) : null;
   const botTurn = phase === "playing" && view.turn() !== player;
   const myTurn = phase === "playing" && view.turn() === player;
 
@@ -137,6 +163,7 @@ export function ChessGame() {
       const move = await engine.chooseMove(
         fensRef.current,
         game.moves({ verbose: true }).map(uciOf),
+        { elo: levelRef.current?.elo },
       );
       const moveNumber = Math.ceil(fensRef.current.length / 2);
       await sleep(Math.max(0, thinkDelayMs(moveNumber, engine.policy) - move.inferenceMs));
@@ -160,6 +187,8 @@ export function ChessGame() {
     botRequestRef.current = null;
     gameRef.current = new Chess();
     fensRef.current = [START_FEN];
+    levelRef.current = chosenLevel;
+    setGameLevel(chosenLevel);
     const color: Color = colorChoice === "random" ? (Math.random() < 0.5 ? "w" : "b") : colorChoice;
     setPlayer(color);
     setFen(START_FEN);
@@ -244,8 +273,9 @@ export function ChessGame() {
     game.setHeader("Event", "gilhyeon.com 길현봇과 체스");
     game.setHeader("Site", "https://gilhyeon.com/chess");
     game.setHeader("Date", new Date().toISOString().slice(0, 10).replaceAll("-", "."));
-    game.setHeader("White", player === "w" ? "방문자" : BOT);
-    game.setHeader("Black", player === "b" ? "방문자" : BOT);
+    const botName = gameLevel ? `${BOT} (${gameLevel.name})` : BOT;
+    game.setHeader("White", player === "w" ? "방문자" : botName);
+    game.setHeader("Black", player === "b" ? "방문자" : botName);
     try {
       await navigator.clipboard.writeText(game.pgn());
       setCopied(true);
@@ -261,7 +291,7 @@ export function ChessGame() {
     status = `${BOT}을 불러오는 중이에요.`;
     if (p?.total) status += ` ${Math.floor((p.loaded / p.total) * 100)}%`;
     else if (p) status += ` ${(p.loaded / 1024 / 1024).toFixed(1)}MB`;
-  } else if (phase === "setup") status = "색을 고르고 대국을 시작하세요.";
+  } else if (phase === "setup") status = "난이도와 색을 고르고 대국을 시작하세요.";
   else if (phase === "over") status = result ?? "대국이 끝났어요.";
   else if (botTurn) status = `${BOT}이 생각하고 있어요.`;
   else status = view.inCheck() ? "체크! 내 차례예요." : "내 차례예요.";
@@ -345,6 +375,31 @@ export function ChessGame() {
         </p>
 
         <div className="space-y-4">
+          {phase !== "playing" && policy && chosenLevel && (
+            <fieldset>
+              <legend className="text-aux text-muted-foreground mb-2">난이도</legend>
+              <div className="flex flex-wrap gap-2">
+                {levelsOf(policy).map((level) => (
+                  <Button
+                    key={level.id}
+                    variant={chosenLevel.id === level.id ? "default" : "outline"}
+                    aria-pressed={chosenLevel.id === level.id}
+                    onClick={() => {
+                      setLevelChoice(level.id);
+                      storeLevel(level.id);
+                    }}
+                  >
+                    {level.name}
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {phase !== "setup" && gameLevel && (
+            <p className="text-aux text-muted-foreground" data-testid="chess-level">
+              상대: {gameLevel.name}
+            </p>
+          )}
           {phase !== "playing" && (
             <fieldset>
               <legend className="text-aux text-muted-foreground mb-2">내 색</legend>

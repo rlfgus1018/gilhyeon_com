@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * 길현봇과 체스 (plan.md §16 C6): 모델 로드 → 대국 시작 → 사람 수 → 봇 응수, 흑 선택 시 봇 선수.
+ * 길현봇과 체스 (plan.md §16 C6, §17 C7): 모델 로드 → 대국 시작 → 사람 수 → 봇 응수, 흑 선택 시 봇 선수,
+ * 난이도 선택·기억.
  * 실제 모델·wasm을 내려받으므로 첫 로드가 느릴 수 있다.
  */
 
@@ -24,7 +25,9 @@ async function drag(page: Page, from: string, to: string) {
 async function waitReady(page: Page) {
   await page.goto("/chess");
   await expect(page.getByRole("heading", { level: 1, name: "길현봇과 체스" })).toBeVisible();
-  await expect(status(page)).toHaveText("색을 고르고 대국을 시작하세요.", { timeout: 60_000 });
+  await expect(status(page)).toHaveText("난이도와 색을 고르고 대국을 시작하세요.", {
+    timeout: 60_000,
+  });
 }
 
 test("백으로 두면 클릭으로 수를 두고 봇이 응수한다", async ({ page }) => {
@@ -66,6 +69,27 @@ test("흑을 고르면 판이 뒤집히고 봇이 먼저 둔다", async ({ page 
   await expect(page.getByTestId("move-list")).toContainText("e5");
 });
 
+test("난이도: 기본은 각성한 길현, 고른 단계는 새로고침해도 기억한다", async ({ page }) => {
+  await waitReady(page);
+  const level = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(level("각성한 길현")).toHaveAttribute("aria-pressed", "true");
+  await level("죽음을 각오한 길현").click();
+  await expect(level("죽음을 각오한 길현")).toHaveAttribute("aria-pressed", "true");
+
+  await page.reload();
+  await expect(status(page)).toHaveText("난이도와 색을 고르고 대국을 시작하세요.", {
+    timeout: 60_000,
+  });
+  await expect(level("죽음을 각오한 길현")).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "흑" }).click();
+  await page.getByRole("button", { name: "대국 시작" }).click();
+  await expect(page.getByTestId("chess-level")).toHaveText("상대: 죽음을 각오한 길현");
+  // 대국 중에는 난이도를 바꿀 수 없다
+  await expect(level("평소의 길현")).toHaveCount(0);
+  await expect(status(page)).toHaveText("내 차례예요.", { timeout: 15_000 });
+});
+
 test("정적 자산: 모델은 영구 캐시, 대국 기록 요청 없음", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (r) => requests.push(new URL(r.url()).pathname));
@@ -73,6 +97,10 @@ test("정적 자산: 모델은 영구 캐시, 대국 기록 요청 없음", asyn
   const model = await page.request.get("/models/gilhyeonbot/v1/model.onnx");
   expect(model.ok()).toBe(true);
   expect(model.headers()["cache-control"]).toContain("immutable");
+  // 정책 JSON은 같은 경로에서 바뀔 수 있어(난이도 등) 재검증한다
+  const policy = await page.request.get("/models/gilhyeonbot/v1/policy.json");
+  expect(policy.headers()["cache-control"]).toContain("must-revalidate");
+  expect((await policy.json()).levels).toHaveLength(3);
   // 북 비중 0이면 book.json을 받지 않는다
   expect(requests).not.toContain("/models/gilhyeonbot/v1/book.json");
   expect(requests.filter((p) => p.startsWith("/api/"))).toEqual([]);

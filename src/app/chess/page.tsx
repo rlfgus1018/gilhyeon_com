@@ -21,7 +21,7 @@ export default function ChessPage() {
       <PageHeader
         accent="mint"
         title="길현봇과 체스"
-        lead="제 chess.com 기보로 학습한 봇이에요. 실력도 실수도 저(레이팅 400~600)와 비슷해요."
+        lead="제 chess.com 기보로 학습한 봇이에요. 평소의 길현은 실력도 실수도 저(레이팅 400~600)와 비슷해요."
       />
       <ChessGameLoader />
       <section aria-labelledby="how" data-accent="mint" className="max-w-2xl space-y-4">
@@ -41,6 +41,9 @@ export default function ChessPage() {
               Maia-3
             </a>
             (520만 파라미터)을 제 기보로 미세조정했어요.
+          </li>
+          <li>
+            각성한 길현과 죽음을 각오한 길현은 같은 모델에 더 높은 레이팅을 넣어 강하게 만들었어요.
           </li>
         </ul>
         <p className="text-aux text-muted-foreground">

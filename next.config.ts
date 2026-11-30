@@ -24,7 +24,13 @@ const nextConfig: NextConfig = {
       { source: "/guestbook", headers: noStore },
       { source: "/admin", headers: noStore },
       { source: "/admin/:path*", headers: noStore },
-      { source: "/models/gilhyeonbot/:path*", headers: immutable },
+      // 모델·북은 버전 경로(v1)로 바뀌지 않으므로 영구 캐시. 정책·메타 JSON은 난이도처럼 같은 경로에서
+      // 고칠 수 있어 매번 재검증한다(plan.md §17 C7).
+      { source: "/models/gilhyeonbot/:version/:file((?!.*\.json$).*)", headers: immutable },
+      {
+        source: "/models/gilhyeonbot/:version/:file(.*\.json)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }],
+      },
     ];
   },
   images: {

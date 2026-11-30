@@ -4,7 +4,7 @@
 // 라이선스: ml/gilhyeonbot/LICENSE
 
 import { HISTORY, TOKEN_DIM, encodeHistory, indexLegalMoves, positionKey } from "./encode";
-import { type Book, type Policy, sampleMove, samplingDistribution } from "./policy";
+import { type Book, type Policy, type Random, sampleMove, samplingDistribution } from "./policy";
 
 export const MODEL_BASE = "/models/gilhyeonbot/v1";
 
@@ -16,17 +16,21 @@ export type BotMove = { uci: string; probability: number; inferenceMs: number };
 
 export type Engine = {
   policy: Policy;
-  /** `fens`: 시작 국면부터 현재 국면까지. `legal`: 현재 국면의 합법 수(UCI). */
+  /**
+   * `fens`: 시작 국면부터 현재 국면까지. `legal`: 현재 국면의 합법 수(UCI).
+   * `elo`: 난이도 단계의 Elo 입력(없으면 policy.elo = 진짜 나).
+   */
   chooseMove(
     fens: readonly string[],
     legal: readonly string[],
-    rand?: () => number,
+    options?: { elo?: number; rand?: Random },
   ): Promise<BotMove>;
   dispose(): Promise<void>;
 };
 
+/** JSON은 같은 경로에서 바뀔 수 있다. 예전에 영구 캐시로 받아 둔 브라우저도 재검증하게 no-cache. */
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal, cache: "no-cache" });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return (await res.json()) as T;
 }
@@ -84,18 +88,18 @@ export async function loadEngine(
       : Promise.resolve({} as Book),
   ]);
   const session = await ort.InferenceSession.create(model, { executionProviders: ["wasm"] });
-  const elo = new ort.Tensor("int64", BigInt64Array.from([BigInt(policy.elo)]), [1]);
 
   return {
     policy,
-    async chooseMove(fens, legal, rand) {
+    async chooseMove(fens, legal, { elo = policy.elo, rand } = {}) {
       const current = fens[fens.length - 1];
       const turn = current.split(" ")[1] === "b" ? "b" : "w";
       const indexed = indexLegalMoves(legal, turn);
       if (indexed.length === 0) throw new Error("둘 수 있는 수가 없습니다");
       const t0 = performance.now();
       const tokens = new ort.Tensor("float32", encodeHistory(fens), [1, 64, TOKEN_DIM]);
-      const out = await session.run({ tokens, self_elo: elo, oppo_elo: elo });
+      const eloTensor = new ort.Tensor("int64", BigInt64Array.from([BigInt(Math.round(elo))]), [1]);
+      const out = await session.run({ tokens, self_elo: eloTensor, oppo_elo: eloTensor });
       const logits = out.logits.data as Float32Array;
       const dist = samplingDistribution(logits, indexed, policy, book[positionKey(current)]);
       const uci = sampleMove(dist, rand);

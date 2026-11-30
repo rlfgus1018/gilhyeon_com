@@ -6,9 +6,15 @@ import type { LegalMove } from "./encode";
 
 export type ThinkBucket = { from: number; to: number | null; n: number; quantiles: number[] };
 
+/** 난이도 단계 (plan.md §17 C7): 같은 모델에 넣는 Elo만 다르다. */
+export type Level = { id: number; name: string; elo: number };
+
 export type Policy = {
   version: string;
+  /** 1단계(진짜 나)의 Elo. levels가 없을 때의 기본값. */
   elo: number;
+  levels?: Level[];
+  defaultLevel?: number;
   /** 모델 로짓 온도. 1이면 모델 확률 그대로. */
   temperature: number;
   /** 북에 있는 국면에서 내 실제 빈도를 섞는 비중(0이면 북을 쓰지 않는다). */
@@ -65,6 +71,22 @@ export function samplingDistribution(
     }
   }
   return new Map(legal.map((m, i) => [m.uci, q[i]]));
+}
+
+/** policy.json의 단계 목록. 없으면 1단계 하나. */
+export function levelsOf(policy: Pick<Policy, "elo" | "levels">): Level[] {
+  return policy.levels?.length ? policy.levels : [{ id: 1, name: "평소의 길현", elo: policy.elo }];
+}
+
+/** 저장된 단계 번호가 유효하면 그 단계, 아니면 기본 단계(없으면 첫 단계). */
+export function resolveLevel(
+  policy: Pick<Policy, "elo" | "levels" | "defaultLevel">,
+  id?: number | null,
+): Level {
+  const levels = levelsOf(policy);
+  return (
+    levels.find((l) => l.id === id) ?? levels.find((l) => l.id === policy.defaultLevel) ?? levels[0]
+  );
 }
 
 /** 누적 확률로 한 수를 뽑는다. `rand`는 [0, 1). */

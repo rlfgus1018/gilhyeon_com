@@ -104,3 +104,44 @@ test("onnxruntime-web 추론이 Python onnxruntime과 같다 (최선 수 일치,
   assert.ok(maxDiff < 0.05, `확률 최대 차이 ${maxDiff}`);
   await session.release();
 });
+
+// C7 난이도: 같은 모델에 Elo만 바꿔 넣는다. 단계별 Elo에서도 웹 추론이 Python과 같아야 한다 (plan.md §17).
+test("난이도별 Elo 입력에서도 onnxruntime-web이 Python과 같다", async () => {
+  const levels = JSON.parse(
+    await readFile(path.join(ROOT, "tests/fixtures/gilhyeonbot/levels.json"), "utf8"),
+  );
+  const policy = JSON.parse(
+    await readFile(path.join(ROOT, "public/models/gilhyeonbot/v1/policy.json"), "utf8"),
+  );
+  assert.deepEqual(levels.levels, policy.levels, "픽스처와 배포 policy.json의 단계가 같다");
+  ort.env.wasm.numThreads = 1;
+  const model = await readFile(path.join(ROOT, "public/models/gilhyeonbot/v1/model.onnx"));
+  const session = await ort.InferenceSession.create(model, { executionProviders: ["wasm"] });
+  let maxDiff = 0;
+  let sumDiff = 0;
+  let n = 0;
+  const bestByLevel = new Map();
+  for (const p of levels.positions) {
+    const { chess, fens } = replay(p.moves);
+    const elo = new ort.Tensor("int64", BigInt64Array.from([BigInt(p.elo)]), [1]);
+    const tokens = new ort.Tensor("float32", encodeHistory(fens), [1, 64, TOKEN_DIM]);
+    const { logits } = await session.run({ tokens, self_elo: elo, oppo_elo: elo });
+    const probs = legalSoftmax(logits.data, legalOf(chess));
+    for (const [uci, expected] of p.top) {
+      const d = Math.abs(probs.get(uci) - expected);
+      maxDiff = Math.max(maxDiff, d);
+      sumDiff += d;
+      n++;
+    }
+    bestByLevel.set(`${p.level}:${p.fen}`, p.top[0][0]);
+  }
+  assert.ok(sumDiff / n < 0.01, `확률 평균 차이 ${sumDiff / n}`);
+  assert.ok(maxDiff < 0.05, `확률 최대 차이 ${maxDiff}`);
+  // Elo 입력이 실제로 결과를 바꾼다(1단계와 3단계의 최선 수가 다른 국면이 있다)
+  const fens = [...new Set(levels.positions.map((p) => p.fen))];
+  assert.ok(
+    fens.some((f) => bestByLevel.get(`1:${f}`) !== bestByLevel.get(`3:${f}`)),
+    "Elo를 바꿔도 최선 수가 전혀 안 바뀜",
+  );
+  await session.release();
+});

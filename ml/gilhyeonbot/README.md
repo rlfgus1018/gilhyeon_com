@@ -67,6 +67,15 @@ cd ../.. && npm run test:unit      # TS 인코딩(src/lib/gilhyeonbot/encode.ts)
 
 온도·북 비중·최소 확률 컷은 사이트와 같은 int8 모델로 val에서 고른다. 사이트 쪽 구현은 `src/lib/gilhyeonbot/policy.ts`, 테스트는 `tests/unit/gilhyeonbot-policy.test.mjs`.
 
+## C7 난이도
+
+```bash
+./.venv/Scripts/python analyze_strength.py      # 퀸 헌납 비율(내 수 vs 모델)·설정별 대국 시뮬레이션 → data/strength_results.json
+./.venv/Scripts/python levels.py --write        # 단계별 나다움·강함 측정, policy.json levels, tests/fixtures/gilhyeonbot/levels.json
+```
+
+난이도는 같은 모델에 넣는 Elo만 바꾼다(필터 없음). `tune_policy.py`를 다시 돌리면 policy.json의 levels가 사라지므로 그 뒤에 `levels.py --write`를 다시 돌린다.
+
 ## 라이선스
 
 이 폴더와 이후의 봇 코드·가중치는 AGPL-3.0([`LICENSE`](./LICENSE))이다(Maia-3 기반, `plan.md` §16.6).
