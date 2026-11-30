@@ -29,9 +29,7 @@ export default function ChessPage() {
           어떻게 만들었나요
         </h2>
         <ul className="text-body list-disc space-y-2 pl-5">
-          <li>
-            chess.com에서 제가 둔 표준 체스 149판, 제 차례 4,529수를 모았어요(대부분 10분 래피드).
-          </li>
+          <li>chess.com에서 제가 둔 표준 체스 149판, 제 차례 4,529수를 모았어요.</li>
           <li>
             사람이 둘 수를 예측하는 모델{" "}
             <a
@@ -43,15 +41,6 @@ export default function ChessPage() {
               Maia-3
             </a>
             (520만 파라미터)을 제 기보로 미세조정했어요.
-          </li>
-          <li>
-            학습에 쓰지 않은 최근 22판에서 제가 실제로 둔 수를 1순위로 맞힌 비율은 51%예요. 봇은
-            1순위만 두지 않고 확률대로 뽑기 때문에, 제가 둔 바로 그 수를 고를 확률은 39%예요.
-          </li>
-          <li>생각하는 시간도 제 기록에서 따왔어요. 다만 4배 빠르게, 최대 3초만 기다려요.</li>
-          <li>
-            모든 계산은 브라우저에서 해요. 처음에 모델(약 7MB)과 실행 엔진을 내려받고, 대국 기록은
-            어디에도 저장하지 않아요.
           </li>
         </ul>
         <p className="text-aux text-muted-foreground">
