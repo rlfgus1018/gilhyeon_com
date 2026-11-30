@@ -23,7 +23,7 @@ export default async function ProjectsPage() {
   const items = r.ok ? r.data : [];
   return (
     <Container className="space-y-10 py-12 sm:py-16">
-      <PageHeader accent="mint" title="프로젝트" lead="만들어 본 것들. AI/ML이 많아요." />
+      <PageHeader accent="mint" title="프로젝트" lead="만들어 본 것들." />
       {!r.ok ? (
         <p className="text-muted-foreground text-body">프로젝트를 잠시 불러올 수 없어요.</p>
       ) : items.length === 0 ? (
