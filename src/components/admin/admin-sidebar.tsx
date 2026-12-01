@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  CrownIcon,
   FileTextIcon,
   FolderKanbanIcon,
   ImageIcon,
@@ -21,6 +22,7 @@ const ITEMS = [
   { href: "/admin/site", label: "사이트", icon: SettingsIcon, ready: true },
   { href: "/admin/media", label: "미디어", icon: ImageIcon, ready: true },
   { href: "/admin/guestbook", label: "방명록", icon: MessageSquareIcon, ready: true },
+  { href: "/admin/chess", label: "체스", icon: CrownIcon, ready: true },
   { href: "/admin/trash", label: "휴지통", icon: Trash2Icon, ready: false },
 ];
 

@@ -1,7 +1,7 @@
 // 길현봇 C8 전적 판정: 서버가 수 목록을 다시 두어 결과를 정한다 (plan.md §17 C8)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeGame, parseSubmission } from "../../src/lib/gilhyeonbot/record.ts";
+import { judgeGame, parseSubmission, pgnFromMoves } from "../../src/lib/gilhyeonbot/record.ts";
 
 const base = { level: 2, playerColor: "w", resigned: false, modelVersion: "v1" };
 const FOOLS_MATE = ["f2f3", "e7e5", "g2g4", "d8h4"]; // 흑 승
@@ -81,4 +81,18 @@ test("무승부: 3회 반복·스테일메이트", () => {
     );
   const st = judgeGame({ ...base, moves: stale });
   assert.deepEqual(st.ok && [st.game.result, st.game.termination], ["draw", "stalemate"]);
+});
+
+test("전적 PGN: 흑으로 이긴 대국의 선수와 결과를 복원한다", () => {
+  const pgn = pgnFromMoves(FOOLS_MATE.join(" "), {
+    playerColor: "b",
+    botName: "길현봇",
+    date: new Date("2026-12-01T09:00:00Z"),
+    result: "win",
+  });
+  assert.match(pgn, /\[Date "2026\.12\.01"\]/);
+  assert.match(pgn, /\[White "길현봇"\]/);
+  assert.match(pgn, /\[Black "방문자"\]/);
+  assert.match(pgn, /\[Result "0-1"\]/);
+  assert.match(pgn, /1\. f3 e5 2\. g4 Qh4# 0-1$/);
 });

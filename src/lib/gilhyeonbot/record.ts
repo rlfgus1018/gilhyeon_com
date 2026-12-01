@@ -112,3 +112,33 @@ export function judgeGame(
     },
   };
 }
+
+export const RESULT_LABEL: Record<GameResult, string> = { win: "승", draw: "무", loss: "패" };
+export const TERMINATION_LABEL: Record<Termination, string> = {
+  checkmate: "체크메이트",
+  resign: "기권",
+  stalemate: "스테일메이트",
+  repetition: "3회 반복",
+  insufficient: "기물 부족",
+  fifty: "50수 규칙",
+};
+
+/** 저장된 UCI 수순으로 PGN을 다시 만든다(내 전적·관리자 화면의 "PGN 복사"). */
+export function pgnFromMoves(
+  moves: string,
+  info: { playerColor: "w" | "b"; botName: string; date: Date; result: GameResult },
+): string {
+  const chess = new Chess();
+  for (const uci of moves.split(" ")) {
+    chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  }
+  const humanScore = info.result === "win" ? 1 : info.result === "loss" ? 0 : 0.5;
+  const white = info.playerColor === "w" ? humanScore : 1 - humanScore;
+  chess.setHeader("Event", "gilhyeon.com 길현봇과 체스");
+  chess.setHeader("Site", "https://gilhyeon.com/chess");
+  chess.setHeader("Date", info.date.toISOString().slice(0, 10).replaceAll("-", "."));
+  chess.setHeader("White", info.playerColor === "w" ? "방문자" : info.botName);
+  chess.setHeader("Black", info.playerColor === "b" ? "방문자" : info.botName);
+  chess.setHeader("Result", white === 1 ? "1-0" : white === 0 ? "0-1" : "1/2-1/2");
+  return chess.pgn();
+}

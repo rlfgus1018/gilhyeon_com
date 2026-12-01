@@ -132,10 +132,13 @@ export default function PrivacyPage() {
         <ul>
           <li>본인이 쓴 방명록 글은 카드 메뉴에서 바로 삭제할 수 있습니다.</li>
           <li>
+            본인 체스 전적은 <Link href="/chess">체스 페이지</Link>의 &ldquo;내 전적&rdquo;에서 한
+            판씩 지울 수 있고, &ldquo;깬 사람&rdquo; 목록에서 내 이름을 숨길 수 있습니다.
+          </li>
+          <li>
             계정 삭제, 보관된 정보의 열람·정정은{" "}
             <a href={`mailto:${siteConfig.email}`}>{siteConfig.email}</a>로 요청하면 10일 안에
-            처리합니다. 계정을 삭제하면 방명록 글과 체스 전적도 함께 삭제됩니다. 체스 전적 삭제나
-            &ldquo;깬 사람&rdquo; 목록에서 이름 숨기기도 같은 이메일로 요청할 수 있습니다.
+            처리합니다. 계정을 삭제하면 방명록 글과 체스 전적도 함께 삭제됩니다.
           </li>
           <li>
             GitHub·Google 계정 설정에서 사이트 연결을 해제하면 이후 로그인이 되지 않습니다. 이미

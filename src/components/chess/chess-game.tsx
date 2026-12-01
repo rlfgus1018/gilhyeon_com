@@ -12,6 +12,7 @@ import { type Engine, type LoadProgress, loadEngine } from "@/lib/gilhyeonbot/en
 import { type Level, levelsOf, resolveLevel, thinkDelayMs } from "@/lib/gilhyeonbot/policy";
 import { MIN_PLIES } from "@/lib/gilhyeonbot/record";
 import { ChessAccount, type Account } from "./chess-account";
+import { ChessRecords } from "./chess-records";
 
 type Color = "w" | "b";
 type ColorChoice = Color | "random";
@@ -114,6 +115,7 @@ export function ChessGame() {
   const [copied, setCopied] = useState(false);
   const [account, setAccount] = useState<Account>({ kind: "unknown" });
   const [save, setSave] = useState<SaveState | null>(null);
+  const [savedCount, setSavedCount] = useState(0);
 
   const view = useMemo(() => new Chess(fen), [fen]);
   const policy = engineState.kind === "ready" ? engineState.engine.policy : null;
@@ -190,6 +192,7 @@ export function ChessGame() {
     })
       .then(async (r) => {
         const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (r.ok && d.ok) setSavedCount((n) => n + 1);
         if (id !== gameIdRef.current) return;
         if (r.ok && d.ok) setSave({ kind: "saved" });
         else {
@@ -377,181 +380,185 @@ export function ChessGame() {
   else status = view.inCheck() ? "체크! 내 차례예요." : "내 차례예요.";
 
   return (
-    <div
-      data-accent="mint"
-      className="grid items-start gap-6 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] lg:gap-10"
-    >
-      <div className="relative">
-        <div
-          className="border-border overflow-hidden rounded-[var(--radius-card)] border"
-          data-testid="chessboard"
-          data-fen={fen}
-          data-player={player}
-        >
-          <Chessboard
-            options={{
-              id: "gilhyeonbot",
-              position: fen,
-              boardOrientation: player === "w" ? "white" : "black",
-              allowDragging: myTurn && !promotion,
-              allowDrawingArrows: false,
-              // 판이 한 화면에 들어오므로 끄는 동안 페이지가 밀리지 않게 한다
-              allowAutoScroll: false,
-              canDragPiece: ({ piece }) => myTurn && piece.pieceType[0] === player,
-              onPieceDrop,
-              onSquareClick,
-              squareStyles,
-              lightSquareStyle: { backgroundColor: "var(--chess-light)" },
-              darkSquareStyle: { backgroundColor: "var(--chess-dark)" },
-              lightSquareNotationStyle: { color: "var(--chess-dark)" },
-              darkSquareNotationStyle: { color: "var(--chess-light)" },
-              animationDurationInMs: 180,
-            }}
-          />
-        </div>
-        {promotion && (
+    <div data-accent="mint" className="space-y-12">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] lg:gap-10">
+        <div className="relative">
           <div
-            role="dialog"
-            aria-label="승격할 기물 고르기"
-            className="bg-background/80 absolute inset-0 flex items-center justify-center rounded-[var(--radius-card)]"
+            className="border-border overflow-hidden rounded-[var(--radius-card)] border"
+            data-testid="chessboard"
+            data-fen={fen}
+            data-player={player}
           >
-            <div className="bg-card border-border space-y-3 rounded-[var(--radius-card)] border p-4">
-              <p className="text-aux font-medium">어떤 기물로 승격할까요?</p>
-              <div className="flex flex-wrap gap-2">
-                {PROMOTION_PIECES.map(({ piece, label }) => (
-                  <Button
-                    key={piece}
-                    variant="outline"
-                    size="lg"
-                    onClick={() => {
-                      const { from, to } = promotion;
-                      setPromotion(null);
-                      applyMove(from, to, piece);
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setPromotion(null)}>
-                취소
-              </Button>
-            </div>
+            <Chessboard
+              options={{
+                id: "gilhyeonbot",
+                position: fen,
+                boardOrientation: player === "w" ? "white" : "black",
+                allowDragging: myTurn && !promotion,
+                allowDrawingArrows: false,
+                // 판이 한 화면에 들어오므로 끄는 동안 페이지가 밀리지 않게 한다
+                allowAutoScroll: false,
+                canDragPiece: ({ piece }) => myTurn && piece.pieceType[0] === player,
+                onPieceDrop,
+                onSquareClick,
+                squareStyles,
+                lightSquareStyle: { backgroundColor: "var(--chess-light)" },
+                darkSquareStyle: { backgroundColor: "var(--chess-dark)" },
+                lightSquareNotationStyle: { color: "var(--chess-dark)" },
+                darkSquareNotationStyle: { color: "var(--chess-light)" },
+                animationDurationInMs: 180,
+              }}
+            />
           </div>
-        )}
-      </div>
-
-      <div className="space-y-6">
-        <p
-          role="status"
-          aria-live="polite"
-          data-testid="chess-status"
-          className={cn(
-            "text-item font-semibold",
-            engineState.kind === "error" && "text-destructive",
+          {promotion && (
+            <div
+              role="dialog"
+              aria-label="승격할 기물 고르기"
+              className="bg-background/80 absolute inset-0 flex items-center justify-center rounded-[var(--radius-card)]"
+            >
+              <div className="bg-card border-border space-y-3 rounded-[var(--radius-card)] border p-4">
+                <p className="text-aux font-medium">어떤 기물로 승격할까요?</p>
+                <div className="flex flex-wrap gap-2">
+                  {PROMOTION_PIECES.map(({ piece, label }) => (
+                    <Button
+                      key={piece}
+                      variant="outline"
+                      size="lg"
+                      onClick={() => {
+                        const { from, to } = promotion;
+                        setPromotion(null);
+                        applyMove(from, to, piece);
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => setPromotion(null)}>
+                  취소
+                </Button>
+              </div>
+            </div>
           )}
-        >
-          {status}
-        </p>
-        {phase === "over" && save && (
+        </div>
+
+        <div className="space-y-6">
           <p
-            data-testid="chess-save"
+            role="status"
+            aria-live="polite"
+            data-testid="chess-status"
             className={cn(
-              "text-aux -mt-4",
-              save.kind === "error" ? "text-destructive" : "text-muted-foreground",
+              "text-item font-semibold",
+              engineState.kind === "error" && "text-destructive",
             )}
           >
-            {save.kind === "saving"
-              ? "전적에 저장하는 중이에요."
-              : save.kind === "saved"
-                ? "전적에 저장했어요."
-                : save.message}
+            {status}
           </p>
-        )}
-
-        <div className="space-y-4">
-          {phase !== "playing" && policy && chosenLevel && (
-            <fieldset>
-              <legend className="text-aux text-muted-foreground mb-2">난이도</legend>
-              <div className="flex flex-wrap gap-2">
-                {levelsOf(policy).map((level) => (
-                  <Button
-                    key={level.id}
-                    variant={chosenLevel.id === level.id ? "default" : "outline"}
-                    aria-pressed={chosenLevel.id === level.id}
-                    onClick={() => {
-                      setLevelChoice(level.id);
-                      storeLevel(level.id);
-                    }}
-                  >
-                    {level.name}
-                  </Button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          {phase !== "setup" && gameLevel && (
-            <p className="text-aux text-muted-foreground" data-testid="chess-level">
-              상대: {gameLevel.name}
+          {phase === "over" && save && (
+            <p
+              data-testid="chess-save"
+              className={cn(
+                "text-aux -mt-4",
+                save.kind === "error" ? "text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {save.kind === "saving"
+                ? "전적에 저장하는 중이에요."
+                : save.kind === "saved"
+                  ? "전적에 저장했어요."
+                  : save.message}
             </p>
           )}
-          {phase !== "playing" && (
-            <fieldset>
-              <legend className="text-aux text-muted-foreground mb-2">내 색</legend>
-              <div className="flex flex-wrap gap-2">
-                {COLOR_OPTIONS.map(([value, label]) => (
-                  <Button
-                    key={value}
-                    variant={colorChoice === value ? "default" : "outline"}
-                    aria-pressed={colorChoice === value}
-                    onClick={() => setColorChoice(value)}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {phase === "playing" ? (
-              <Button variant="outline" size="lg" onClick={resign}>
-                기권
-              </Button>
-            ) : (
-              <Button size="lg" onClick={start} disabled={engineState.kind !== "ready"}>
-                {phase === "over" ? "다시 두기" : "대국 시작"}
-              </Button>
+
+          <div className="space-y-4">
+            {phase !== "playing" && policy && chosenLevel && (
+              <fieldset>
+                <legend className="text-aux text-muted-foreground mb-2">난이도</legend>
+                <div className="flex flex-wrap gap-2">
+                  {levelsOf(policy).map((level) => (
+                    <Button
+                      key={level.id}
+                      variant={chosenLevel.id === level.id ? "default" : "outline"}
+                      aria-pressed={chosenLevel.id === level.id}
+                      onClick={() => {
+                        setLevelChoice(level.id);
+                        storeLevel(level.id);
+                      }}
+                    >
+                      {level.name}
+                    </Button>
+                  ))}
+                </div>
+              </fieldset>
             )}
-            {sans.length > 0 && (
-              <Button variant="ghost" size="lg" onClick={copyPgn}>
-                {copied ? "PGN 복사됨" : "PGN 복사"}
-              </Button>
+            {phase !== "setup" && gameLevel && (
+              <p className="text-aux text-muted-foreground" data-testid="chess-level">
+                상대: {gameLevel.name}
+              </p>
             )}
+            {phase !== "playing" && (
+              <fieldset>
+                <legend className="text-aux text-muted-foreground mb-2">내 색</legend>
+                <div className="flex flex-wrap gap-2">
+                  {COLOR_OPTIONS.map(([value, label]) => (
+                    <Button
+                      key={value}
+                      variant={colorChoice === value ? "default" : "outline"}
+                      aria-pressed={colorChoice === value}
+                      onClick={() => setColorChoice(value)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {phase === "playing" ? (
+                <Button variant="outline" size="lg" onClick={resign}>
+                  기권
+                </Button>
+              ) : (
+                <Button size="lg" onClick={start} disabled={engineState.kind !== "ready"}>
+                  {phase === "over" ? "다시 두기" : "대국 시작"}
+                </Button>
+              )}
+              {sans.length > 0 && (
+                <Button variant="ghost" size="lg" onClick={copyPgn}>
+                  {copied ? "PGN 복사됨" : "PGN 복사"}
+                </Button>
+              )}
+            </div>
           </div>
+
+          {rows.length > 0 && (
+            <section aria-labelledby="moves-heading">
+              <h2 id="moves-heading" className="text-aux text-muted-foreground mb-2">
+                기보
+              </h2>
+              <ol
+                data-testid="move-list"
+                className="border-border text-aux max-h-72 overflow-y-auto rounded-[var(--radius-card)] border font-mono"
+              >
+                {rows.map(([n, w, b]) => (
+                  <li key={n} className="odd:bg-muted/50 grid grid-cols-[3rem_1fr_1fr] px-3 py-1">
+                    <span className="text-muted-foreground">{n}.</span>
+                    <span>{w}</span>
+                    <span>{b ?? ""}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {phase !== "playing" && <ChessAccount account={account} />}
         </div>
-
-        {rows.length > 0 && (
-          <section aria-labelledby="moves-heading">
-            <h2 id="moves-heading" className="text-aux text-muted-foreground mb-2">
-              기보
-            </h2>
-            <ol
-              data-testid="move-list"
-              className="border-border text-aux max-h-72 overflow-y-auto rounded-[var(--radius-card)] border font-mono"
-            >
-              {rows.map(([n, w, b]) => (
-                <li key={n} className="odd:bg-muted/50 grid grid-cols-[3rem_1fr_1fr] px-3 py-1">
-                  <span className="text-muted-foreground">{n}.</span>
-                  <span>{w}</span>
-                  <span>{b ?? ""}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-
-        {phase !== "playing" && <ChessAccount account={account} />}
       </div>
+      <ChessRecords
+        account={account}
+        levels={policy ? levelsOf(policy) : null}
+        refreshKey={savedCount}
+      />
     </div>
   );
 }

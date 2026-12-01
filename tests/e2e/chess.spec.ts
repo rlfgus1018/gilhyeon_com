@@ -1,8 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { adminClient, createTestUser, e2eConfigured, userClient } from "./helpers/admin-session";
+import {
+  adminClient,
+  anonClient,
+  createTestUser,
+  e2eConfigured,
+  userClient,
+} from "./helpers/admin-session";
 
 /**
- * 길현봇과 체스 (plan.md §16 C6, §17 C7): 모델 로드 → 대국 시작 → 사람 수 → 봇 응수, 흑 선택 시 봇 선수,
+ * 길현봇과 체스 (plan.md §16 C6, §17 C7~C9): 모델 로드 → 대국 시작 → 사람 수 → 봇 응수, 흑 선택 시 봇 선수,
  * 난이도 선택·기억.
  * 실제 모델·wasm을 내려받으므로 첫 로드가 느릴 수 있다.
  */
@@ -234,5 +240,105 @@ test.describe("로그인: 끝난 대국을 전적에 저장 (plan.md §17 C8)", 
       },
     });
     expect(res.status()).toBe(401);
+  });
+});
+
+test.describe("전적 화면: 내 전적·깬 사람·관리자 숨김 (plan.md §17 C9)", () => {
+  test.skip(!e2eConfigured, "Supabase 환경변수(.env.local)가 필요해요");
+
+  test("이긴 대국이 내 전적·깬 사람 목록에 나오고, 숨기기·관리자 숨김·삭제가 반영된다", async ({
+    browser,
+    baseURL,
+  }) => {
+    const visitor = await createTestUser(baseURL!, { admin: false });
+    const admin = await createTestUser(baseURL!, { admin: true });
+    const vCtx = await browser.newContext({ baseURL, locale: "ko-KR" });
+    const aCtx = await browser.newContext({ baseURL, locale: "ko-KR" });
+    try {
+      await vCtx.addCookies(visitor.cookies);
+      await aCtx.addCookies(admin.cookies);
+      const page = await vCtx.newPage();
+      // 3단계를 흑으로 이긴 대국(합법 수순) 저장
+      const saved = await page.request.post("/api/chess/games", {
+        data: {
+          level: 3,
+          playerColor: "b",
+          moves: ["f2f3", "e7e5", "g2g4", "d8h4"],
+          resigned: false,
+          modelVersion: "v1",
+        },
+      });
+      expect(saved.status()).toBe(200);
+      const { id: gameId } = (await saved.json()) as { id: string };
+
+      const my = page.getByTestId("chess-my-records");
+      const clears3 = page.getByTestId("chess-clears-3");
+      const myClear = clears3.getByText("(나)", { exact: true });
+      await page.goto("/chess");
+      await expect(my).toContainText("1판 · 1승 0무 0패");
+      await expect(my).toContainText("흑 1판 · 1승 0무 0패");
+      await expect(my).toContainText("백 0판 · 0승 0무 0패");
+      await expect(my).toContainText("체크메이트");
+      await expect(myClear).toBeVisible();
+
+      // 목록에서 내 이름 숨기기 → 보이기
+      await page.getByRole("button", { name: "목록에서 내 이름 숨기기" }).click();
+      await expect(myClear).toHaveCount(0);
+      await page.getByRole("button", { name: "목록에 내 이름 보이기" }).click();
+      await expect(myClear).toBeVisible();
+
+      // 관리자: 목록에서 그 대국을 숨기면 깬 사람 목록에서 빠진다
+      const aPage = await aCtx.newPage();
+      await aPage.goto("/admin/chess");
+      const row = aPage.getByTestId(`admin-chess-game-${gameId}`);
+      await expect(row).toContainText("방문자");
+      await expect(row).toContainText("죽음을 각오한 길현");
+      await row.getByRole("button", { name: "숨기기" }).click();
+      await expect(row.getByText("숨김", { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(my).toContainText("1판 · 1승 0무 0패"); // 내 전적에는 남는다
+      await expect(clears3).toBeVisible();
+      await expect(myClear).toHaveCount(0);
+
+      await aPage.getByRole("link", { name: "숨김", exact: true }).click();
+      await expect(row).toBeVisible();
+      await row.getByRole("button", { name: "복원" }).click();
+      await expect(row).toHaveCount(0);
+      await page.reload();
+      await expect(myClear).toBeVisible();
+
+      // 내 기록 삭제
+      await my.getByRole("button", { name: /대국 기록 삭제/ }).click();
+      await my.getByRole("button", { name: "지우기" }).click();
+      await expect(my).toContainText("아직 저장된 대국이 없어요.");
+
+      // 비로그인: 공개 통계만, 깬 사람 목록 없음, RPC도 거부
+      const anonPage = await browser.newPage({ baseURL });
+      const stats = await anonPage.request.get("/api/chess/stats");
+      expect(stats.ok()).toBe(true);
+      expect(stats.headers()["cache-control"]).toContain("s-maxage=300");
+      expect(stats.headers()["set-cookie"]).toBeUndefined();
+      await anonPage.goto("/chess");
+      await expect(anonPage.getByTestId("chess-stats")).toBeVisible();
+      await expect(anonPage.getByTestId("chess-clears")).toHaveCount(0);
+      await anonPage.close();
+      expect((await anonClient().rpc("chess_clears")).error).not.toBeNull();
+      expect(
+        (
+          await userClient(visitor.accessToken).rpc("chess_set_hidden", {
+            p_id: "00000000-0000-0000-0000-000000000000",
+            p_hidden: true,
+          })
+        ).error?.message,
+      ).toMatch(/FORBIDDEN/);
+    } finally {
+      await vCtx.close();
+      await aCtx.close();
+      try {
+        await visitor.cleanup();
+      } finally {
+        await admin.cleanup();
+      }
+    }
   });
 });
